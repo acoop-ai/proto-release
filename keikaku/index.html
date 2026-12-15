@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ヒッスル｜上位単品の年間販売計画（試作）</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23005bac'/%3E%3Ctext x='16' y='22' font-size='15' font-weight='700' text-anchor='middle' fill='white' font-family='sans-serif'%3EAC%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="room.css">
+</head>
+<body>
+<header class="top">
+  <div class="navs"><button class="nav" id="back" type="button">← 戻る</button><button class="nav" id="toTop" type="button">↑ TOP</button></div>
+  <button class="nav menubtn" id="menu" type="button" aria-controls="side" aria-expanded="false">☰ 目次</button>
+  <span class="logo">AC</span><h1>ヒッスル</h1>
+  <div class="bsub"><span class="hmode"><span class="hstep">計画</span>上位単品の年間販売計画</span><span class="proto">試作・数はすべて作り物</span></div>
+  <label class="hsearch"><span aria-hidden="true">🔍</span><input id="q" type="search" placeholder="品名・JAN・メーカーで探す" aria-label="単品を探す（ひらがな・カタカナ・ローマ字でも）"></label>
+  <div class="hright">
+    <span class="who" title="試作だけ。本番は Google のアカウントで決まります">試作 見る人<select id="who" aria-label="見る人（試作の切り替え）"></select></span>
+    <span class="savest" id="save" role="status" aria-live="polite"></span>
+    <button class="guidebtn" id="guide" type="button">？ 利用ガイド</button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" id="side" aria-label="目次">
+    <div id="sideTree"></div>
+    <div class="sidebox"><b>試作です</b><br>数はすべて作り物。直した数は、この PC のブラウザにだけ残ります。</div>
+    <button class="reset" id="reset" type="button">見本の数に戻す</button>
+  </nav>
+  <main id="room"><p class="hint" style="padding:20px">読み込んでいます…</p></main>
+</div>
+<footer class="ai">生成物の作成にAIを利用しています。</footer>
+
+<dialog class="guide" id="gd" aria-labelledby="gdTitle">
+  <div class="gh"><h2 id="gdTitle">上位単品の年間販売計画 利用ガイド</h2><button class="btn" id="gdClose" type="button">閉じる</button></div>
+  <div class="gb">
+    <div class="go"><span class="no">1</span><div><b>計画を書く</b><p>単品ごとに、月の数量（全店の合計）を入れます。手が止まると自動で保存。Excel に書き出して直し、上げても入れられます。</p></div><button class="btn pri" data-go="plan" type="button">開く</button></div>
+    <div class="go"><span class="no">2</span><div><b>店への割り振り</b><p>全体の数は前年の売れ方で店へ自動で配ります。店の数を直すと「手」の印が付き、全体を変えても動きません。</p></div><button class="btn pri" data-go="alloc" type="button">開く</button></div>
+    <div class="go"><span class="no">3</span><div><b>進み具合を見る</b><p>計画と実績の差を、全体 → エリア → 店で見ます。単品を押すと、振り返り（A）と次の手（PD）を書けます。</p></div><button class="btn pri" data-go="prog" type="button">開く</button></div>
+  </div>
+</dialog>
+
+<script src="vendor/zip.js"></script>
+<script src="vendor/xlsx.js"></script>
+<script src="vendor/formula.js"></script>
+<script src="vendor/book.js"></script>
+<script src="vendor/search-norm.js"></script>
+<script src="vendor/search-words.js"></script>
+<script src="plan_core.js"></script>
+<script src="api_fake.js"></script>
+<script src="room.js"></script>
+<script>
+(async function () {
+  'use strict';
+  var api = window.KeikakuApiFake;
+  var side = document.getElementById('side'), menu = document.getElementById('menu');
+  var D;
+  try { D = await api.init(); }
+  catch (e) { document.getElementById('room').innerHTML = '<p class="bad" style="padding:20px">開けませんでした: ' + String(e.message || e).replace(/</g, '&lt;') + '</p>'; return; }
+
+  // 見る人（試作の切り替え）
+  var who = document.getElementById('who');
+  var choices = [['admin', '管理者']]
+    .concat(D.depts.map(function (d) { return ['buyer:' + d.name, 'バイヤー（' + d.name + '）']; }))
+    .concat([0, 12, 30].map(function (i) { var s = D.stores[i]; return ['store:' + s.code, '店長（' + s.name + '）']; }))
+    .concat([['viewer', '閲覧']]);
+  choices.forEach(function (c) { who.add(new Option(c[1], c[0])); }); // データの字は字のまま入れる（HTML として読ませない）
+  function keyOf(me) { return me.role === 'buyer' ? 'buyer:' + me.dept : me.role === 'store' ? 'store:' + me.store : me.role; }
+  who.value = keyOf(D.me);
+
+  function closeMenu() { side.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); }
+  var room = window.KeikakuRoom.mount(document.getElementById('room'), api, {
+    data: D, side: document.getElementById('sideTree'), search: document.getElementById('q'), save: document.getElementById('save'), onNavigate: closeMenu
+  });
+  who.addEventListener('change', function () {
+    var v = who.value.split(':'); var me = v[0] === 'buyer' ? { role: 'buyer', dept: v[1] } : v[0] === 'store' ? { role: 'store', store: v[1] } : { role: v[0] };
+    api.setMe(me).then(function () { return room.refresh(); }).then(function () { room.go(me.role === 'store' || me.role === 'viewer' ? 'prog' : 'plan'); });
+  });
+
+  // 戻る・TOP（上の帯に固定）。来た所が無いときは公開の置き場の入口（proto-release/）へ
+  document.getElementById('back').addEventListener('click', function () { if (history.length > 1) history.back(); else location.href = '../'; });
+  document.getElementById('toTop').addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    Array.prototype.forEach.call(document.querySelectorAll('.tbl-wrap'), function (w) { w.scrollTop = 0; });
+  });
+  menu.addEventListener('click', function () { var o = side.classList.toggle('open'); menu.setAttribute('aria-expanded', String(o)); });
+
+  // 利用ガイド（見たいこと → その画面へ。着いた表を 10 秒光らせる）
+  var gd = document.getElementById('gd');
+  document.getElementById('guide').addEventListener('click', function () { gd.showModal(); });
+  document.getElementById('gdClose').addEventListener('click', function () { gd.close(); });
+  Array.prototype.forEach.call(gd.querySelectorAll('[data-go]'), function (b) { b.addEventListener('click', function () { gd.close(); room.go(b.dataset.go, true); }); });
+
+  document.getElementById('reset').addEventListener('click', function () {
+    if (!confirm('直した数とコメントを消して、見本の数に戻します。よろしいですか？')) return;
+    api.reset().then(function () { location.hash = ''; location.reload(); });
+  });
+})();
+</script>
+</body>
+</html>
